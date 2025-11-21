@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kalkulator spadku napięcia</title>
+  <style>
+    :root{--bg:#0f172a;--card:#111827;--muted:#94a3b8;--text:#e5e7eb;--accent:#22c55e;--danger:#ef4444}
+    *{box-sizing:border-box} body{margin:0;background:linear-gradient(180deg,#0b1220,#0f172a);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    .wrap{max-width:1100px;margin:28px auto;padding:0 16px}
+    h1{font-size:clamp(22px,3vw,34px);margin:0 0 18px}
+    p.lead{color:var(--muted);margin-top:0}
+    .grid{display:grid;gap:14px;grid-template-columns:repeat(12,1fr)}
+    .card{background:rgba(17,24,39,.7);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(6px);border-radius:16px;padding:16px}
+    label{display:block;font-size:13px;color:var(--muted);margin:4px 0}
+    input,select,button{font:inherit}
+    input,select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0b1020;color:var(--text)}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .help{font-size:12px;color:var(--muted)}
+    .flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .pill{font-size:12px;border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 10px;color:var(--muted);cursor:pointer;background:#0b1020}
+    .pill.active{border-color:var(--accent);color:#d1fae5}
+    .out{display:grid;gap:10px;grid-template-columns:repeat(12,1fr)}
+    .kpi{grid-column:span 4;background:#0b1020;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px}
+    .kpi h3{margin:0 0 6px;font-weight:600;font-size:13px;color:var(--muted)}
+    .kpi .val{font-size:clamp(18px,4vw,28px);font-weight:700}
+    .badge{display:inline-block;margin-top:6px;padding:4px 8px;border-radius:999px;font-size:12px;border:1px solid rgba(255,255,255,.14)}
+    .ok{color:#22c55e;border-color:#22c55e}
+    .warn{color:#f59e0b;border-color:#f59e0b}
+    .bad{color:#ef4444;border-color:#ef4444}
+    details{margin-top:12px}
+    .footer{color:var(--muted);font-size:12px;margin-top:18px}
+    code{background:#0b1020;border:1px solid rgba(255,255,255,.08);padding:2px 6px;border-radius:6px}
+    .tests{margin-top:16px}
+    .test-pass{color:#22c55e}
+    .test-fail{color:#ef4444}
+    @media (max-width:900px){.kpi{grid-column:span 6}}
+    @media (max-width:640px){.grid,.out{grid-template-columns:1fr}.kpi{grid-column:span 1}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>⚡ Kalkulator spadku napięcia</h1>
+    <p class="lead">Policz spadek napięcia w zależności od długości przewodu, przekroju, materiału, prądu/mocy, napięcia, układu 1‑faz/3‑faz oraz cosφ. Wzory: 
+      <code>ΔU = k · I · (R · cosφ + X · sinφ)</code>, gdzie <code>k=2</code> (1‑faz) lub <code>k=√3</code> (3‑faz).
+    </p>
+
+    <div class="grid">
+      <div class="card" style="grid-column:span 7">
+        <div class="row">
+          <div>
+            <label>Układ</label>
+            <div class="flex" id="phasePills">
+              <span class="pill active" data-phase="1">1‑fazowy</span>
+              <span class="pill" data-phase="3">3‑fazowy</span>
+            </div>
+          </div>
+          <div>
+            <label>Materiał żyły (tryb 1‑odcinkowy)</label>
+            <select id="material">
+              <option value="Cu">Miedź (Cu)</option>
+              <option value="Al">Aluminium (Al)</option>
+            </select>
+            <div class="help">Rezystywność ρ: Cu≈0,0175; Al≈0,0282 [Ω·mm²/m]</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Przekrój żyły S [mm²] (1‑odc.)</label>
+            <input id="area" type="number" min="0.5" step="0.5" value="10" />
+          </div>
+          <div>
+            <label>Długość trasy (jednostronna) L [m] (1‑odc.)</label>
+            <input id="length" type="number" min="1" step="1" value="50" />
+            <div class="help">Podaj długość w jedną stronę. Wzór sam uwzględnia drogę prądu (k).</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Napięcie znamionowe U [V]</label>
+            <input id="voltage" type="number" min="1" step="1" value="230" />
+            <div class="flex" style="margin-top:6px;gap:6px">
+              <button class="pill" data-voltage="230" type="button">230 V</button>
+              <button class="pill" data-voltage="400" type="button">400 V</button>
+              <button class="pill" data-voltage="110" type="button">110 V</button>
+            </div>
+          </div>
+          <div>
+            <label>Temperatura przewodu T [°C] (1‑odc.)</label>
+            <input id="temp" type="number" step="1" value="30" />
+            <div class="help">Korekta rezystancji: R<sub>T</sub>=R<sub>20</sub>·(1+α·(T−20)).</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Tryb wejścia obciążenia</label>
+            <select id="mode">
+              <option value="current">Prąd [A]</option>
+              <option value="power">Moc czynna P [kW]</option>
+            </select>
+          </div>
+          <div id="currentBox">
+            <label>Prąd obciążenia I [A]</label>
+            <input id="current" type="number" min="0" step="0.1" value="16" />
+          </div>
+          <div id="powerBox" style="display:none">
+            <label>Moc czynna P [kW]</label>
+            <input id="power" type="number" min="0" step="0.1" value="3.5" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Współczynnik mocy cosφ</label>
+            <input id="cosfi" type="number" min="0" max="1" step="0.01" value="0.95" />
+          </div>
+          <div>
+            <label>Reaktancja X [Ω/km] (1‑odc.)</label>
+            <input id="xpkm" type="number" min="0" step="0.01" value="0.08" />
+            <div class="help">Typowo: 0,07–0,10 Ω/km (kable nn, 50 Hz). Dostosuj wg danych producenta.</div>
+          </div>
+        </div>
+
+        <details>
+          <summary>Parametry materiałowe (zaawansowane, 1‑odc.)</summary>
+          <div class="row" style="margin-top:10px">
+            <div>
+              <label>ρ – rezystywność [Ω·mm²/m] (20°C)</label>
+              <input id="rho" type="number" step="0.0001" value="0.0175" />
+            </div>
+            <div>
+              <label>α – temp. współczynnik [1/°C]</label>
+              <input id="alpha" type="number" step="0.00001" value="0.00393" />
+            </div>
+          </div>
+        </details>
+
+        <hr style="opacity:.15;margin:14px 0">
+        <div>
+          <div class="flex">
+            <label class="pill active" id="multiToggleLabel" style="cursor:pointer"><input type="checkbox" id="multiToggle" style="margin-right:8px">Tryb wieloodcinkowy (1–3)</label>
+          </div>
+          <div id="segments" class="help" style="margin-top:8px;display:none">
+            <div id="segmentsContainer"></div>
+            <div class="flex" style="margin-top:8px">
+              <button class="pill" id="addSeg" type="button">+ Dodaj odcinek</button>
+              <button class="pill" id="remSeg" type="button">– Usuń ostatni</button>
+            </div>
+            <p class="help">Każdy odcinek ma własny materiał, przekrój, długość, temperaturę i reaktancję. Suma R i X liczona jest jako suma odcinków.</p>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="card" style="grid-column:span 5">
+        <h3 style="margin-top:0">Wyniki</h3>
+        <div class="out">
+          <div class="kpi"><h3>Spadek napięcia ΔU</h3><div class="val" id="du">— V</div></div>
+          <div class="kpi"><h3>Spadek [%]</h3><div class="val" id="dup">— %</div></div>
+          <div class="kpi"><h3>Napięcie na końcu</h3><div class="val" id="uend">— V</div></div>
+          <div class="kpi"><h3>I obliczony</h3><div class="val" id="icalc">— A</div></div>
+          <div class="kpi"><h3>R całk. odcinka</h3><div class="val" id="rtot">— Ω</div></div>
+          <div class="kpi"><h3>X całk. odcinka</h3><div class="val" id="xtot">— Ω</div></div>
+        </div>
+        <div id="badge"></div>
+        <div class="footer">
+          <p><strong>Wzory:</strong> 1‑faz: ΔU = 2·I·(R·cosφ + X·sinφ)·L/km. 3‑faz: ΔU = √3·I·(R·cosφ + X·sinφ)·L/km. R obliczana z ρ/S i korygowana temperaturą.</p>
+          <p><strong>Uwaga:</strong> Reaktancję <em>X</em> najlepiej przyjąć z karty katalogowej. Dla krótkich odcinków w instalacjach nn wpływ X bywa niewielki – możesz ustawić 0,08 Ω/km lub 0.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3 style="margin-top:0">Szybkie presety</h3>
+      <div class="flex">
+        <button class="pill" data-preset='{"phase":1,"U":230,"S":2.5,"L":30,"I":16,"cosfi":0.95}' type="button">Gniazdo 16 A · Cu 2,5 · 30 m</button>
+        <button class="pill" data-preset='{"phase":3,"U":400,"S":10,"L":50,"P":7.5,"cosfi":0.9}' type="button">Silnik 7,5 kW · 3f · 50 m</button>
+        <button class="pill" data-preset='{"phase":3,"U":400,"S":16,"L":120,"P":15,"cosfi":0.92}' type="button">Agregat 15 kW · 3f · 120 m</button>
+      </div>
+    </div>
+
+    <div class="card tests">
+      <h3 style="margin-top:0">Testy (samokontrola)</h3>
+      <p class="help">Testy weryfikują poprawność obliczeń (tolerancja ±0,5 pp dla spadku procentowego). Nie zmieniają docelowego działania aplikacji.</p>
+      <div class="flex">
+        <button class="pill" id="runTests" type="button">Uruchom testy</button>
+        <span id="testsSummary" class="help"></span>
+      </div>
+      <ul id="testsLog" class="help"></ul>
+    </div>
+
+    <div class="footer">
+      <p>Reguły praktyczne: często przyjmuje się granice spadku: <strong>3%</strong> (oświetlenie) i <strong>5%</strong> (pozostałe odbiory). Kalkulator pokaże status względem tych progów.</p>
+    </div>
+  </div>
+
+  <script>
+    // Safe DOM helpers
+    const $ = (id)=>document.getElementById(id);
+    const bySelAll = (sel)=>Array.from(document.querySelectorAll(sel));
+
+    // Default material params
+    const matDefaults = {
+      Cu:{rho:0.0175, alpha:0.00393},
+      Al:{rho:0.0282, alpha:0.00403}
+    };
+
+    // Global state
+    const state = {
+      phase:1,
+      material:'Cu',
+      area:10,
+      length:50,
+      voltage:230,
+      temp:30,
+      mode:'current',
+      current:16,
+      power:3.5,
+      cosfi:0.95,
+      xpkm:0.08,
+      rho:matDefaults.Cu.rho,
+      alpha:matDefaults.Cu.alpha,
+      multi:false,
+      segments:[
+        {material:'Cu', S:10, L:50, T:30, X:0.08}
+      ]
+    };
+
+    // Utility rounding
+    function round(x, d=3){return (Math.round(x*10**d)/10**d).toFixed(d)}
+
+    function renderPills(){
+      bySelAll('#phasePills .pill').forEach(el=>{
+        el.classList.toggle('active', Number(el.dataset.phase)===state.phase)
+      });
+    }
+
+    function syncMaterial(){
+      const matSel = $('material');
+      if(!matSel) return;
+      const mat = matSel.value; state.material = mat;
+      const def = matDefaults[mat]||matDefaults.Cu;
+      state.rho = def.rho; state.alpha = def.alpha;
+      if($('rho')) $('rho').value = state.rho;
+      if($('alpha')) $('alpha').value = state.alpha;
+    }
+
+    function setMode(){
+      const modeSel = $('mode'); if(!modeSel) return;
+      state.mode = modeSel.value;
+      if($('currentBox')) $('currentBox').style.display = state.mode==='current'?'block':'none';
+      if($('powerBox')) $('powerBox').style.display = state.mode==='power'?'block':'none';
+      calc();
+    }
+
+    function valNum(id, def=0){
+      const el = $(id); if(!el) return Number(def)||0; return Number(el.value||def)||0;
+    }
+
+    function setVal(id, v){ const el=$(id); if(el) el.value = v; }
+
+    function calc(){
+      // Decide whether to use multi or single
+      const cosfiClamped = Math.min(1, Math.max(0, valNum('cosfi', state.cosfi)));
+      const sinfi = Math.sqrt(Math.max(0,1 - cosfiClamped**2));
+      const phase = state.phase;
+      const U = valNum('voltage', state.voltage);
+
+      let I = 0;
+      if(($('mode')&&$('mode').value)==='current'){
+        I = valNum('current', state.current);
+      } else {
+        const PkW = valNum('power', state.power);
+        const P = PkW*1000;
+        I = phase===1 ? P/(U*cosfiClamped || 1) : P/(Math.sqrt(3)*U*cosfiClamped || 1);
+      }
+
+      let Rtot=0, Xtot=0;
+      if(state.multi){
+        // sum over segments
+        (state.segments||[]).forEach(seg=>{
+          const defs = matDefaults[seg.material]||matDefaults.Cu;
+          const rho=defs.rho, alpha=defs.alpha;
+          const S=Math.max(Number(seg.S)||0, 0.0001);
+          const L=Math.max(Number(seg.L)||0, 0);
+          const T=Number(seg.T)||20;
+          const Xpkm=Number(seg.X)||0;
+          const Rpkm20 = (rho*1000)/S;
+          const RpkmT = Rpkm20*(1+alpha*(T-20));
+          Rtot += RpkmT*(L/1000);
+          Xtot += Xpkm*(L/1000);
+        });
+      } else {
+        // single section (backward compatible with old UI)
+        const material = ($('material')&&$('material').value)||state.material;
+        const defs = matDefaults[material]||matDefaults.Cu;
+        const rho = valNum('rho', defs.rho);
+        const alpha = valNum('alpha', defs.alpha);
+        const S = Math.max(valNum('area', state.area), 0.0001);
+        const L = Math.max(valNum('length', state.length), 0);
+        const T = valNum('temp', state.temp);
+        const Xpkm = valNum('xpkm', state.xpkm);
+        const Rpkm20 = (rho*1000)/S;
+        const RpkmT = Rpkm20*(1+alpha*(T-20));
+        Rtot = RpkmT*(L/1000);
+        Xtot = Xpkm*(L/1000);
+      }
+
+      const k = phase===1 ? 2 : Math.sqrt(3);
+      const dU = k * I * (Rtot*cosfiClamped + Xtot*sinfi);
+      const dup = U>0 ? (dU/U*100) : 0;
+      const Uend = U - dU;
+
+      if($('du')) $('du').textContent = isFinite(dU)? round(dU,3)+ ' V' : '— V';
+      if($('dup')) $('dup').textContent = isFinite(dup)? round(dup,3)+ ' %' : '— %';
+      if($('uend')) $('uend').textContent = isFinite(Uend)? round(Uend,2)+ ' V' : '— V';
+      if($('icalc')) $('icalc').textContent = isFinite(I)? round(I,3)+ ' A' : '— A';
+      if($('rtot')) $('rtot').textContent = isFinite(Rtot)? round(Rtot,4)+ ' Ω' : '— Ω';
+      if($('xtot')) $('xtot').textContent = isFinite(Xtot)? round(Xtot,4)+ ' Ω' : '— Ω';
+
+      const badge = $('badge');
+      if(badge){
+        badge.innerHTML = '';
+        if(isFinite(dup)){
+          let cls='ok', txt='OK: ≤ 3% (oświetlenie)';
+          if(dup>3 && dup<=5){cls='warn'; txt='Uwaga: >3% i ≤5% (dla wielu odbiorów OK, dla oświetlenia za duży)'}
+          if(dup>5){cls='bad'; txt='Przekroczono 5% – rozważ większy przekrój / krótszą trasę / wyższe U'}
+          const el = document.createElement('span'); el.className = 'badge '+cls; el.textContent = txt; badge.appendChild(el);
+        }
+      }
+      return {dU, dup, I, Rtot, Xtot};
+    }
+
+    function setPhase(p){ state.phase = p; renderPills(); calc(); }
+
+    function attachEvents(){
+      // Phase pills
+      bySelAll('#phasePills .pill').forEach(el=>{
+        el.addEventListener('click', ()=>{ setPhase(Number(el.dataset.phase)); })
+      });
+
+      // Input listeners (guarded)
+      ;['area','length','voltage','temp','current','power','cosfi','xpkm','rho','alpha'].forEach(id=>{
+        const el = $(id); if(el) el.addEventListener('input', calc);
+      });
+
+      const matSel = $('material'); if(matSel) matSel.addEventListener('change', ()=>{ syncMaterial(); calc(); });
+      const modeSel = $('mode'); if(modeSel) modeSel.addEventListener('change', setMode);
+
+      bySelAll('[data-voltage]').forEach(btn=>{
+        btn.addEventListener('click', ()=>{ setVal('voltage', btn.dataset.voltage); calc(); })
+      })
+
+      bySelAll('[data-preset]').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const p = JSON.parse(btn.dataset.preset);
+          setPhase(p.phase);
+          setVal('voltage', p.U); setVal('area', p.S); setVal('length', p.L); setVal('cosfi', p.cosfi);
+          if(p.I!==undefined){ setVal('mode','current'); setMode(); setVal('current', p.I); }
+          if(p.P!==undefined){ setVal('mode','power'); setMode(); setVal('power', p.P); }
+          calc();
+        })
+      })
+
+      // Multi-section toggle & controls
+      const multiToggle = $('multiToggle');
+      const segsDiv = $('segments');
+      const addSeg = $('addSeg');
+      const remSeg = $('remSeg');
+
+      if(multiToggle && segsDiv){
+        multiToggle.addEventListener('change', ()=>{
+          state.multi = !!multiToggle.checked;
+          segsDiv.style.display = state.multi ? 'block' : 'none';
+          // when switching off, keep first segment synced with 1‑odc inputs
+          if(!state.multi){ syncSingleFromSegment0(); }
+          calc();
+        });
+      }
+      if(addSeg) addSeg.addEventListener('click', ()=>{ addSegment(); });
+      if(remSeg) remSeg.addEventListener('click', ()=>{ removeSegment(); });
+
+      const runBtn = $('runTests'); if(runBtn) runBtn.addEventListener('click', runTests);
+    }
+
+    function init(){
+      attachEvents();
+      renderSegments();
+      syncMaterial();
+      renderPills();
+      setMode();
+      calc();
+    }
+
+    // ===== Multi-segment helpers =====
+    function renderSegments(){
+      const box = $('segmentsContainer'); if(!box) return;
+      box.innerHTML = '';
+      state.segments.forEach((seg, idx)=>{
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.marginBottom = '8px';
+        row.innerHTML = `
+          <div>
+            <label>Odcinek ${idx+1}: materiał</label>
+            <select id="seg${idx}_mat">
+              <option value="Cu">Miedź (Cu)</option>
+              <option value="Al">Aluminium (Al)</option>
+            </select>
+          </div>
+          <div>
+            <label>Przekrój S [mm²]</label>
+            <input id="seg${idx}_S" type="number" min="0.5" step="0.5" value="${seg.S}">
+          </div>
+          <div>
+            <label>Długość L [m]</label>
+            <input id="seg${idx}_L" type="number" min="0" step="1" value="${seg.L}">
+          </div>
+          <div>
+            <label>T [°C]</label>
+            <input id="seg${idx}_T" type="number" step="1" value="${seg.T}">
+          </div>
+          <div>
+            <label>X [Ω/km]</label>
+            <input id="seg${idx}_X" type="number" min="0" step="0.01" value="${seg.X}">
+          </div>`;
+        box.appendChild(row);
+        // set material
+        const m = $(`seg${idx}_mat`); if(m){ m.value = seg.material; m.addEventListener('change', ()=>{ seg.material = m.value; calc(); });}
+        ;['S','L','T','X'].forEach(k=>{
+          const el = $(`seg${idx}_`+k); if(el){ el.addEventListener('input', ()=>{ seg[k] = Number(el.value)||0; calc(); }); }
+        })
+      });
+      updateSegButtonsState();
+    }
+
+    function updateSegButtonsState(){
+      const addSeg = $('addSeg'); const remSeg=$('remSeg');
+      if(addSeg) addSeg.disabled = state.segments.length>=3;
+      if(remSeg) remSeg.disabled = state.segments.length<=1;
+    }
+
+    function addSegment(){
+      if(state.segments.length>=3) return;
+      const last = state.segments[state.segments.length-1];
+      state.segments.push({...last});
+      renderSegments();
+      calc();
+    }
+
+    function removeSegment(){
+      if(state.segments.length<=1) return;
+      state.segments.pop();
+      renderSegments();
+      calc();
+    }
+
+    function syncSingleFromSegment0(){
+      const s0 = state.segments[0];
+      // sync visible 1‑section controls
+      const matSel = $('material'); if(matSel) matSel.value = s0.material;
+      setVal('area', s0.S); setVal('length', s0.L); setVal('temp', s0.T); setVal('xpkm', s0.X);
+      syncMaterial();
+    }
+
+    // ===== Tests =====
+    function almostEqual(a,b,tol){ return Math.abs(a-b) <= tol; }
+    function logTest(name, passed, msg){
+      const ul = $('testsLog'); if(!ul) return;
+      const li = document.createElement('li');
+      li.className = passed? 'test-pass' : 'test-fail';
+      li.textContent = (passed?'✓ ':'✗ ')+name+' – '+msg;
+      ul.appendChild(li);
+    }
+
+    function clearTests(){ const ul=$('testsLog'); if(ul) ul.innerHTML=''; const s=$('testsSummary'); if(s) s.textContent=''; }
+
+    function runTests(){
+      clearTests();
+      let passed=0, total=0;
+      // ==== Single-section regression tests (must stay stable) ====
+      // Case 1: 1f, 230V, Cu 2.5mm², 30 m, I=16 A, cosφ=0.95
+      if($('multiToggle')) $('multiToggle').checked=false; state.multi=false; if($('segments')) $('segments').style.display='none';
+      $('material').value='Cu'; syncMaterial();
+      setPhase(1);
+      setVal('voltage',230); setVal('area',2.5); setVal('length',30); setVal('cosfi',0.95);
+      setVal('mode','current'); setMode(); setVal('current',16);
+      setVal('xpkm',0.08); setVal('temp',30);
+      const r1 = calc(); total++;
+      const exp1 = 2.8952; const got1 = parseFloat((r1.dup).toFixed(4));
+      const ok1 = almostEqual(got1, exp1, 0.5);
+      logTest('Test 1 – gniazdo 16A (Cu 2.5, 30 m)', ok1, `spadek % ${got1} vs ${exp1}`); if(ok1) passed++;
+
+      // Case 2: 3f, 400V, Cu 10mm², 50 m, P=7.5 kW, cosφ=0.9
+      $('material').value='Cu'; syncMaterial();
+      setPhase(3);
+      setVal('voltage',400); setVal('area',10); setVal('length',50); setVal('cosfi',0.9);
+      setVal('mode','power'); setMode(); setVal('power',7.5);
+      setVal('xpkm',0.08); setVal('temp',30);
+      const r2 = calc(); total++;
+      const exp2 = 0.4354; const got2 = parseFloat((r2.dup).toFixed(4));
+      const ok2 = almostEqual(got2, exp2, 0.5);
+      logTest('Test 2 – silnik 7.5 kW (Cu 10, 50 m, 3f)', ok2, `spadek % ${got2} vs ${exp2}`); if(ok2) passed++;
+
+      // ==== Multi-section tests ====
+      if($('multiToggle')) $('multiToggle').checked=true; state.multi=true; if($('segments')) $('segments').style.display='block';
+      // Two segments
+      state.segments = [
+        {material:'Cu', S:10, L:30, T:30, X:0.08},
+        {material:'Al', S:16, L:40, T:30, X:0.08}
+      ];
+      renderSegments();
+      setPhase(3);
+      setVal('voltage',400); setVal('cosfi',0.9);
+      setVal('mode','power'); setMode(); setVal('power',7.5);
+      const rM1 = calc(); total++;
+      const expM1 = 0.56; const gotM1 = parseFloat((rM1.dup).toFixed(2));
+      const okM1 = almostEqual(gotM1, expM1, 0.5);
+      logTest('Test 3 – multi: 2 odcinki (Cu10/30m + Al16/40m), 3f 7.5kW', okM1, `spadek % ${gotM1} vs ${expM1}`); if(okM1) passed++;
+
+      // Three segments example
+      state.segments = [
+        {material:'Cu', S:10, L:30, T:30, X:0.08},
+        {material:'Al', S:16, L:40, T:30, X:0.08},
+        {material:'Cu', S:6,  L:20, T:30, X:0.08}
+      ];
+      renderSegments();
+      setPhase(1);
+      setVal('voltage',230); setVal('cosfi',0.95);
+      setVal('mode','current'); setMode(); setVal('current',16);
+      const rM2 = calc(); total++;
+      const expM2 = 5.7; const gotM2 = parseFloat((rM2.dup).toFixed(1));
+      const okM2 = almostEqual(gotM2, expM2, 0.5);
+      logTest('Test 4 – multi: 3 odcinki (1‑faz, I=16A)', okM2, `spadek % ${gotM2} vs ${expM2}`); if(okM2) passed++;
+
+      const s=$('testsSummary'); if(s) s.textContent = `Wynik testów: ${passed}/${total} zaliczonych`;
+    }
+
+    // Ensure DOM is ready before init
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
